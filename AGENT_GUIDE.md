@@ -660,6 +660,8 @@ For physical-product ads, launch films, or promos with generated shots of a spec
 
 For any brief that wants a **hand-drawn ink doodle** look — "a sketch that comes to life", "a pencil / stick figure that walks or dances", "a little character that acts out the idea", whiteboard-doodle explainers — use the **Ink Theater** engine + **Ink Puppet** mocap system (`skills/creative/ink-theater.md`, `ink-theater/README.md`). It is a **style + reusable engine, not a new pipeline**: illustration / contraption pieces run on the `animation` pipeline; a mocap character (draws itself → walks / dances / waves via `InkPuppet.choreograph([...])`) runs on `character-animation`. Cross-tool entry points: **`/ink-art`** (create a vector doodle from scratch) and **`/animated-drawing`** (animate a *supplied* drawing with mocap — raster; `skills/creative/animated-drawing.md`). Never hand-tune character motion — the agent only chooses named mocap clips.
 
+To animate a **static 3D mesh** (a prop, a creature, or a three.js rig like a mascot) from a one-line motion prompt, use **`/animate3d`** (`skills/creative/animate3d.md`): Animate3D multi-view video diffusion on a 24 GB NVIDIA GPU → 16-frame vertex animation → `animate3d_web_pack` → `animate3d-player.js` in three.js. One object, one action, in place. Without a GPU, `arap-motion.js` does the same ARAP motion fit on the CPU from a motion library.
+
 ## Layer Map
 
 OpenMontage has three instruction layers:
