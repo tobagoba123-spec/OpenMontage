@@ -1,6 +1,6 @@
 # Animate3D: animate a static 3D model from a text prompt
 
-> Command: `/animate3d` · Tools: `animate3d_mesh` (GPU), `animate3d_web_pack` (CPU) · JS: `tools/character/animate3d_web/`
+> Command: `/animate3d` · No-GPU path: `tools/character/animate3d_web/arap-motion.js` · Tools: `animate3d_mesh` (GPU), `animate3d_web_pack` (CPU)
 > Upstream: Animate3D, NeurIPS 2024 (github.com/yanqinJiang/Animate3D, Apache-2.0). Not bundled; it runs from its own checkout.
 
 ## What it is
@@ -21,9 +21,37 @@ The output is **16 frames (about 1.6 s at 10 fps), in place, one object**. It's 
 - Linux, an **NVIDIA GPU with ~24 GB VRAM**, CUDA, and the repo's own env: Python 3.10, **torch 1.13.1+cu117** (not 2.x), the threestudio-3dgs plugin with diff-gaussian-rasterization + simple-knn, and pytorch3d. Install it per its `docs/install.md`.
 - Weights: `pretrained_models/animate3d_motion_modules.ckpt` (Hugging Face `yanqinJiang/animate3d`) and MVDream-diffusers, which downloads on first run.
 - Set `ANIMATE3D_ROOT` (checkout) and `ANIMATE3D_PYTHON` (that env's python). `BLENDER` is optional, for the FBX.
-- It doesn't run on a Windows laptop, a Mac or a CPU-only cloud box. If none is available, say so plainly. A rented 24 GB+ GPU (A10G/A100/L40S/4090) works. Budget ~15 min of GPU time per clip after setup.
+- It doesn't run on a Windows laptop, a Mac or a CPU-only cloud box. Without one, use `arap-motion.js` (next section). A rented 24 GB+ GPU (A10G/A100/L40S/4090) works. Budget ~15 min of GPU time per clip after setup.
 
-## Workflow for a three.js film (e.g. Gary)
+## No GPU? Use `arap-motion.js` (the default path)
+
+`tools/character/animate3d_web/arap-motion.js` rebuilds Animate3D's motion fit so it runs on any computer, in the film page itself, with no Python, no GPU and no Linux:
+
+| Animate3D | arap-motion.js |
+|---|---|
+| Video diffusion invents the motion from a prompt | **Motion library** (`MOTIONS.flap / peck / lookAround / wave / wag / shiver / breathe`, layered with `combine`). The agent maps the prompt to motions + params |
+| ARAP fit over mesh edges, KNN-radius links when there are none | Same: ARAP (local/global, Müller rotation extraction, Jacobi-CG) over welded mesh edges **plus KNN bridges between parts**, so eyes and beak stay on the head |
+| Motion stuck to a converted mesh/Gaussian copy | Deforms the **real rig meshes in place** (same materials, toon and ink passes). Root-local, so the root can still move |
+| 16 frames | Any frame count (bake 24/s, then Catmull-Rom on playback) |
+| 4-view supervision | `fourViewSheet()`: front, right, back and left at chosen times, to check before rendering |
+
+```js
+import { bindArap, MOTIONS, combine, under, fourViewSheet } from './arap-motion.js';
+const p = gary.o;   // the original rig
+const rig = bindArap(THREE, gary.root, {
+  groups: { head: under(p.head), wingL: under(p.wings[0]), wingR: under(p.wings[1]), tail: (m) => m.parent === p.torso && m.position.z < -0.3 },
+  pin: { feet: under(p.legs[0], p.legs[1]) },          // held still
+});
+const peck = rig.bake(combine(MOTIONS.peck({ rate: 2, amp: 0.5 }), MOTIONS.wag({ rate: 2 })), { duration: 1, frames: 24 });
+rig.apply(peck, t, { loop: 'wrap', amplitude: 1.2 });   // every film frame
+rig.release();                                          // restore the rig for keyed shots
+```
+
+Groups are **handles**: they move rigidly with the motion. Everything not in a group (body, neck, cheeks) is solved so it bends smoothly between the handles and the pins. Pin what touches the ground. Bake a motion's whole cycles (`duration = n / rate`) so it loops. Measured on the original Gary (12.9k verts, 32 meshes): bind 0.3 s, bake 5–9 s per 1–2 s motion in headless Chromium. Bake once per page load, not per frame.
+
+Use it for organic, attached motion: a neck bending into a peck, the body following a head turn, wing flaps that pull the shoulders. Keep keyed rig transforms for big acting and walking, and `release()` before going back to them.
+
+## Workflow for a three.js film with the real Animate3D (GPU)
 
 1. **Export the rig as a mesh folder.** In the film page, pose the rig (rest pose, wings folded) and run
    `node tools/character/animate3d_web/export-rig.cjs <serve_root> <page.html> <out_dir> "(() => { const g = makeGary(); finishGary(g); return rigToAnimate3DObj(THREE, g.root); })()"`.
